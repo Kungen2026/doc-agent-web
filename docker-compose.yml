@@ -1,0 +1,51 @@
+services:
+  doc-agent-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: doc-agent-web
+    ports:
+      - "3000:80"
+    depends_on:
+      - doc-agent-backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:80"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # 使用已存在的 doc-agent 容器网络
+  doc-agent-backend:
+    image: doc-agent-doc-agent:latest
+    container_name: doc-agent-backend
+    environment:
+      - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}
+      - LLM_MODEL=${LLM_MODEL:-qwen-plus}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-text-embedding-v3}
+      - CHROMA_PATH=/app/chroma_db
+      - CHROMA_COLLECTION=${CHROMA_COLLECTION:-doc_agent}
+      - DATA_DIR=/app/data
+      - CHUNK_SIZE=${CHUNK_SIZE:-800}
+      - CHUNK_OVERLAP=${CHUNK_OVERLAP:-150}
+      - RETRIEVAL_K=${RETRIEVAL_K:-5}
+      - MAX_HISTORY_TURNS=${MAX_HISTORY_TURNS:-10}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+    volumes:
+      - ${DOCS_DIR:-../doc-agent/data}:/app/data:ro
+      - chroma_data:/app/chroma_db
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    # 不暴露端口，通过内部网络访问
+    expose:
+      - "8000"
+
+volumes:
+  chroma_data:
+    external: true
+    name: doc-agent_chroma_data
